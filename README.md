@@ -18,7 +18,7 @@ The application screens NSE-listed equities and presents stock analysis through 
 - Interactive Streamlit dashboard
 - Price and bid/ask quantity filters
 
-*Note: Replay-mode bid/ask values are simulated or derived values, not actual exchange order-book data. Live functionality requires valid Angel One SmartAPI credentials and an active market-data connection.*
+**Note:** Replay-mode bid/ask values are simulated or derived values, not actual exchange order-book data. Live functionality requires valid Angel One SmartAPI credentials and an active market-data connection.
 
 ## Technology Stack
 
@@ -44,17 +44,21 @@ The application screens NSE-listed equities and presents stock analysis through 
 ## Installation
 
 1. Clone this repository.
-2. Install the required Python dependencies using `pip install -r requirements.txt`.
+2. Install the required Python dependencies:
+
+   `pip install -r requirements.txt`
+
 3. Configure your Angel One credentials using a local `.env` file based on `.env.example`.
-4. Start the application using `streamlit run app.py`.
+4. Start the application:
+
+   `streamlit run app.py`
 
 ## Running the Application
 
 Select the preferred data mode in the dashboard:
 
-- LIVE – Uses the Angel One integration and requires valid credentials and market connectivity.
-- REPLAY – Runs the replay analysis using the available historical/simulated data.
-
+- **LIVE** – Uses the Angel One integration and requires valid credentials and market connectivity.
+- **REPLAY** – Runs replay analysis using the available historical/simulated data.
 ## Disclaimer
 
 This project is intended for educational and research purposes. Its outputs are not investment advice or automated trade-execution instructions.
