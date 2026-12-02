@@ -1,5 +1,5 @@
 import json
-import time
+import os
 from datetime import datetime, timedelta
 
 import pandas as pd
@@ -16,7 +16,8 @@ class RealMarketEngine:
         self.history = {}
 
     def load_tokens(self):
-        with open("OpenAPIScripMaster.json", "r", encoding="utf-8") as f:
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(base_dir, "OpenAPIScripMaster.json"), "r", encoding="utf-8") as f:
             data = json.load(f)
 
         self.token_map = {
@@ -29,7 +30,8 @@ class RealMarketEngine:
         return self.token_map
 
     def load_stocks(self):
-        df = pd.read_csv("nse_equity.csv")
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        df = pd.read_csv(os.path.join(base_dir, "nse_equity.csv"))
         df.columns = df.columns.str.strip()
 
         df["AngelToken"] = df["SYMBOL"].map(self.token_map)

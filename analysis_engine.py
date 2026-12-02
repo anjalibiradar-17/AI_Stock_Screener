@@ -215,8 +215,10 @@ def build_ml_dataset(df):
         data["Future_Return"] > 0
     ).astype(int)
 
+    # The final `horizon` rows have no known future outcome. Exclude them;
+    # otherwise NaN future returns are silently labelled as class 0.
     data = data.dropna(
-        subset=FEATURES + ["Target"]
+        subset=FEATURES + ["Future_Return", "Target"]
     )
 
     return data
@@ -234,11 +236,17 @@ def train_model(df):
 
         return None
 
-    X = data[FEATURES]
-    y = data["Target"]
+    # Keep the split chronological: do not train on future candles when
+    # estimating a probability for the latest/current candle.
+    split_at = int(len(data) * 0.80)
+    if split_at < 80:
+        return None
+
+    train_data = data.iloc[:split_at]
+    X = train_data[FEATURES]
+    y = train_data["Target"]
 
     if y.nunique() < 2:
-
         return None
 
     model = RandomForestClassifier(

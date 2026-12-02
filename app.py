@@ -23,7 +23,8 @@ st.set_page_config(
 )
 
 st.title("📈 AI/ML-Based NSE Stock Market Screening & Analysis")
-st.caption("Angel One SmartAPI • NSE • SMMA • Random Forest")
+st.caption("Angel One SmartAPI • NSE • SMMA 20/120 • Random Forest")
+st.caption("Research/educational screener only — not investment advice or an order-execution system.")
 
 
 # ============================================================
@@ -81,20 +82,13 @@ def get_angel():
 # HISTORICAL DATA
 # ============================================================
 
-@st.cache_data(ttl=900)
+@st.cache_data(ttl=900, show_spinner=False)
 def get_history(symbol, token, days=5):
-
-    engine = RealMarketEngine()
-
+    """Fetch candle history using the shared authenticated Angel session."""
     try:
-
-        engine.load_tokens()
-        engine.load_stocks()
-        engine.login()
-
+        angel = get_angel()
         end_time = datetime.now()
         start_time = end_time - timedelta(days=days)
-
         params = {
             "exchange": "NSE",
             "symboltoken": str(token),
@@ -102,56 +96,25 @@ def get_history(symbol, token, days=5):
             "fromdate": start_time.strftime("%Y-%m-%d %H:%M"),
             "todate": end_time.strftime("%Y-%m-%d %H:%M"),
         }
-
-        response = engine.angel.obj.getCandleData(params)
-
-        if not response.get("status"):
+        response = angel.obj.getCandleData(params)
+        if not response or not response.get("status"):
             return pd.DataFrame()
-
-        data = response.get("data", [])
-
-        if not data:
+        candles = response.get("data", [])
+        if not candles:
             return pd.DataFrame()
-
-        df = pd.DataFrame(
-            data,
-            columns=[
-                "Datetime",
-                "Open",
-                "High",
-                "Low",
-                "Close",
-                "Volume",
-            ],
+        history = pd.DataFrame(
+            candles,
+            columns=["Datetime", "Open", "High", "Low", "Close", "Volume"],
         )
-
-        df["Datetime"] = pd.to_datetime(df["Datetime"])
-
-        numeric_columns = [
-            "Open",
-            "High",
-            "Low",
-            "Close",
-            "Volume",
-        ]
-
-        for column in numeric_columns:
-            df[column] = pd.to_numeric(
-                df[column],
-                errors="coerce",
-            )
-
-        return df.dropna().reset_index(drop=True)
-
+        history["Datetime"] = pd.to_datetime(history["Datetime"], errors="coerce")
+        for column in ["Open", "High", "Low", "Close", "Volume"]:
+            history[column] = pd.to_numeric(history[column], errors="coerce")
+        return history.dropna().reset_index(drop=True)
     except Exception:
+        # The UI reports an empty history for a symbol rather than crashing
+        # the whole scanner. Credentials and connection errors are shown in
+        # the LIVE/REPLAY connection panel below.
         return pd.DataFrame()
-
-    finally:
-
-        try:
-            engine.close()
-        except Exception:
-            pass
 
 
 # ============================================================
@@ -280,7 +243,10 @@ def analyze_history(history):
         probability = 0.50
 
         try:
-            model_result = train_model(history.copy())
+            # For a historical crossover, train only on candles before that
+            # crossover. This avoids using later market data to score an older signal.
+            model_history = history.iloc[:crossover_index].copy()
+            model_result = train_model(model_history)
 
             if model_result:
                 model, features = model_result
@@ -310,24 +276,20 @@ def analyze_history(history):
         # --------------------------------------------------------
         # DECISION
         # --------------------------------------------------------
-        if probability >= 0.65:
+        trade_probability = probability if signal == "BUY" else (1 - probability)
+        if trade_probability >= 0.65:
             decision = "ACCEPT"
-
             reason = (
-                f"{signal} SMMA 20/120 crossover detected "
-                f"in historical data. "
-                f"ML probability = {probability:.1%}. "
-                f"Signal accepted."
+                f"{signal} SMMA 20/120 crossover detected in historical data. "
+                f"Model probability in the signal direction = {trade_probability:.1%}. "
+                "Signal accepted by the screening rule."
             )
-
         else:
             decision = "AVOID"
-
             reason = (
-                f"{signal} SMMA 20/120 crossover detected "
-                f"in historical data, but ML probability "
-                f"is only {probability:.1%}. "
-                f"Signal avoided."
+                f"{signal} SMMA 20/120 crossover detected in historical data, "
+                f"but model probability in the signal direction is only "
+                f"{trade_probability:.1%}. Signal avoided by the screening rule."
             )
 
         return {
@@ -551,31 +513,24 @@ if mode == "LIVE":
             .tolist()
         )
 
-        for start in range(
-            0,
-            len(token_list),
-            1000,
-        ):
-
-            batch = token_list[
-                start:start + 1000
-            ]
-
-            try:
-                angel.subscribe(batch)
-            except Exception:
-                pass
-
-        st.success(
-            "🟢 Angel One WebSocket connected."
-        )
-
+        angel.subscribe(token_list)
         time.sleep(3)
 
-        if hasattr(angel, "data"):
-
-            st.session_state.live_data = (
-                angel.data.copy()
+        st.session_state.live_data = angel.data.copy()
+        if angel.connected and st.session_state.live_data:
+            st.success(
+                f"🟢 Angel One WebSocket connected — "
+                f"receiving quotes for {len(st.session_state.live_data):,} symbols."
+            )
+        elif angel.connected:
+            st.warning(
+                "WebSocket is connected, but no market ticks have arrived yet. "
+                "Check that the market is open and wait for the next refresh."
+            )
+        else:
+            st.error(
+                "Angel One WebSocket is not connected. "
+                f"{angel.error or 'No connection confirmation received.'}"
             )
 
     except Exception as error:
@@ -799,6 +754,15 @@ if mode == "LIVE":
 # ============================================================
 
 else:
+
+    # Replay still needs Angel One candle-history access; it does not use
+    # live order-book quotes, but it is not an offline/no-credentials demo.
+    try:
+        get_angel()
+    except Exception as error:
+        st.error(f"Angel One history connection error: {error}")
+        st.info("Add your credentials to the .env file using .env.example, then restart the app.")
+        st.stop()
 
     replay_stocks = stocks.head(30)
 
