@@ -1,7 +1,29 @@
-venv/
+
+# Python
 __pycache__/
-build/
-dist/
+*.py[cod]
+*.pyo
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Credentials
 .env
-*.spec
-logs/
+.env.*
+!.env.example
+
+# IDE files
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Test cache
+.pytest_cache/
